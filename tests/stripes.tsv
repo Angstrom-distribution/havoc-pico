@@ -1,0 +1,60 @@
+version	1
+# The stripes a client sees, for every wl_output.subpixel and wl_output.transform.
+# Programs that carry a copy of src/subpixel.c, or the same rule, test it with a
+# copy of this file. A change of any other line raises the version.
+#
+# layout     the panel in its native orientation
+# transform  wl_output.transform, 0 to 7: normal, 90, 180, 270, then flipped
+# stripes    what a surface sees when wl_output says that layout and transform
+# hardware   the layout wl_output says, next to the transform normal, when the
+#            display itself turns the picture by the transform
+#
+# layout	transform	stripes	hardware
+unknown	0	none	unknown
+unknown	1	none	unknown
+unknown	2	none	unknown
+unknown	3	none	unknown
+unknown	4	none	unknown
+unknown	5	none	unknown
+unknown	6	none	unknown
+unknown	7	none	unknown
+none	0	none	none
+none	1	none	none
+none	2	none	none
+none	3	none	none
+none	4	none	none
+none	5	none	none
+none	6	none	none
+none	7	none	none
+horizontal_rgb	0	horizontal_rgb	horizontal_rgb
+horizontal_rgb	1	vertical_rgb	vertical_rgb
+horizontal_rgb	2	horizontal_bgr	horizontal_bgr
+horizontal_rgb	3	vertical_bgr	vertical_bgr
+horizontal_rgb	4	horizontal_bgr	horizontal_bgr
+horizontal_rgb	5	vertical_rgb	vertical_rgb
+horizontal_rgb	6	horizontal_rgb	horizontal_rgb
+horizontal_rgb	7	vertical_bgr	vertical_bgr
+horizontal_bgr	0	horizontal_bgr	horizontal_bgr
+horizontal_bgr	1	vertical_bgr	vertical_bgr
+horizontal_bgr	2	horizontal_rgb	horizontal_rgb
+horizontal_bgr	3	vertical_rgb	vertical_rgb
+horizontal_bgr	4	horizontal_rgb	horizontal_rgb
+horizontal_bgr	5	vertical_bgr	vertical_bgr
+horizontal_bgr	6	horizontal_bgr	horizontal_bgr
+horizontal_bgr	7	vertical_rgb	vertical_rgb
+vertical_rgb	0	vertical_rgb	vertical_rgb
+vertical_rgb	1	horizontal_bgr	horizontal_bgr
+vertical_rgb	2	vertical_bgr	vertical_bgr
+vertical_rgb	3	horizontal_rgb	horizontal_rgb
+vertical_rgb	4	vertical_rgb	vertical_rgb
+vertical_rgb	5	horizontal_rgb	horizontal_rgb
+vertical_rgb	6	vertical_bgr	vertical_bgr
+vertical_rgb	7	horizontal_bgr	horizontal_bgr
+vertical_bgr	0	vertical_bgr	vertical_bgr
+vertical_bgr	1	horizontal_rgb	horizontal_rgb
+vertical_bgr	2	vertical_rgb	vertical_rgb
+vertical_bgr	3	horizontal_bgr	horizontal_bgr
+vertical_bgr	4	vertical_bgr	vertical_bgr
+vertical_bgr	5	horizontal_bgr	horizontal_bgr
+vertical_bgr	6	vertical_rgb	vertical_rgb
+vertical_bgr	7	horizontal_rgb	horizontal_rgb

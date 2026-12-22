@@ -843,12 +843,18 @@ static const struct wp_fractional_scale_manager_v1_interface fsm_impl = {
 /* wl_output, only with --output WxH: one current mode, as a handheld's
  * compositor reports it */
 static int out_w, out_h;
+/* --outputs 2 adds a second one; the driver's geometry, done, enter and leave
+ * commands name them 0 and 1 */
+static int out_n = 1;
+static struct wl_resource *out_res[2];
+static struct wl_global *out_global[2];
 
 static void output_bind(struct wl_client *c, void *d, uint32_t v, uint32_t id)
 {
 	struct wl_resource *r = wl_resource_create(c, &wl_output_interface,
 						   v < 2 ? v : 2, id);
 
+	out_res[(intptr_t)d] = r;
 	wl_output_send_geometry(r, 0, 0, 0, 0, WL_OUTPUT_SUBPIXEL_UNKNOWN,
 				"fake", "fake", WL_OUTPUT_TRANSFORM_NORMAL);
 	wl_output_send_mode(r, WL_OUTPUT_MODE_CURRENT, out_w, out_h, 60000);
@@ -881,6 +887,10 @@ static void fsm_bind(struct wl_client *c, void *d, uint32_t v, uint32_t id)
  *   wait                       answered once nothing happened for a while, with
  *                              a line per commit since the last wait
  *   snap PATH                  the compositor's copy of the window to PATH
+ *   geometry N SUBPIXEL TRANSFORM  wl_output.geometry of output N, no done
+ *   done N                     wl_output.done of output N
+ *   enter N, leave N           wl_surface.enter or leave with output N
+ *   unplug N                   the global of output N goes, with no leave
  *   stats                      totals, the checks' counters and the opaque region
  *   quit
  */
@@ -992,6 +1002,32 @@ static void driver_line(char *l)
 								    atoi(arg));
 		else
 			fail("no fractional scale");
+		reply("OK");
+	} else if (!strcmp(l, "geometry") || !strcmp(l, "done") ||
+		   !strcmp(l, "enter") || !strcmp(l, "leave")) {
+		int n = 0, sp = 0, tr = 0;
+
+		sscanf(arg, "%d %d %d", &n, &sp, &tr);
+		if (n < 0 || n > 1 || !out_res[n]) {
+			fail("no output %d", n);
+		} else if (*l == 'g') {
+			wl_output_send_geometry(out_res[n], 0, 0, 0, 0, sp,
+						"fake", "fake", tr);
+		} else if (*l == 'd') {
+			wl_output_send_done(out_res[n]);
+		} else if (*l == 'e') {
+			wl_surface_send_enter(C.surface, out_res[n]);
+		} else {
+			wl_surface_send_leave(C.surface, out_res[n]);
+		}
+		reply("OK");
+	} else if (!strcmp(l, "unplug")) {
+		int n = atoi(arg);
+
+		if (n < 0 || n > 1 || !out_global[n])
+			fail("no output %d", n);
+		else
+			wl_global_remove(out_global[n]);
 		reply("OK");
 	} else if (!strcmp(l, "wait")) {
 		D.wait_pending = true;
@@ -1285,6 +1321,8 @@ int main(int argc, char *argv[])
 				fprintf(stderr, "--output wants WxH\n");
 				return 2;
 			}
+		} else if (!strcmp(argv[i], "--outputs") && i + 1 < argc) {
+			out_n = atoi(argv[++i]) == 2 ? 2 : 1;
 		} else if (!strcmp(argv[i], "--fractional")) {
 			fractional = true;
 		} else if (!strcmp(argv[i], "--quiet") && i + 1 < argc) {
@@ -1327,9 +1365,11 @@ int main(int argc, char *argv[])
 				 1, NULL, pm_bind);
 	}
 #endif
-	if (out_w)
-		wl_global_create(C.display, &wl_output_interface, 2, NULL,
-				 output_bind);
+	for (int n = 0; out_w && n < out_n; n++)
+		out_global[n] = wl_global_create(C.display,
+						 &wl_output_interface, 2,
+						 (void *)(intptr_t)n,
+						 output_bind);
 	wl_global_create(C.display, &wl_compositor_interface, 4, NULL,
 			 comp_bind);
 	wl_global_create(C.display, &xdg_wm_base_interface, 1, NULL, wm_bind);

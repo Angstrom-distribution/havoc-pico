@@ -145,6 +145,14 @@
           line or the config runs as before. There is no new key.
           "make check" tests it on a pty, without a compositor.
 
+##        Colour stripes:
+
+        * Havoc works out how the colour stripes of the panel run
+          through the picture it draws, from the layout and transform of
+          wl_output, and follows turns, for later use in drawing text.
+          It draws as before. subpixel.c, subpixel.h and
+          tests/stripes.tsv are copies of picowl's files (MIT).
+
 ##        Build:
 
         * PIXFONT_OBJ=pixfont-none.o builds without the bitmap font
@@ -184,7 +192,8 @@
         * New config keys: [window] c8, [font] pixel, [graphics] sixel,
           kitty, kitty shm and memory. New option: -E.
           New environment variables: HAVOC_EMOJI_DIR,
-          HAVOC_FULL_REDRAW. New make variables: EMOJI_DIR, PIXFONT_OBJ,
+          HAVOC_FULL_REDRAW and, for tests, HAVOC_STRIPES_DEBUG. New make
+          variables: EMOJI_DIR, PIXFONT_OBJ,
           PICOWL_PALETTE_XML, HAVOC_SIXEL, HAVOC_KITTY, HAVOC_PNG. With none
           of them set, havoc behaves as
           upstream except for the damage and the opaque region, and
