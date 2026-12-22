@@ -83,6 +83,7 @@ OBJ = \
 	emoji.o \
 	pixfont.o \
 	c8.o \
+	subpixel.o \
 	$(PIXFONT_OBJ) \
 	xdg-shell.o \
 	xdg-decoration-unstable-v1.o \

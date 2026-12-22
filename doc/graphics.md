@@ -201,6 +201,8 @@ runs, in order:
 | `run-kplace.sh` | placement lists, alone and on a libtsm screen |
 | `run-c8.sh` | the C8 dither |
 | `run-gfx.sh` | builds with every variable off, sixel only, kitty only and all three; a store fuzzer; window tests in a fake compositor (`graphics.py`, `kitty.py`, and `c8pics.py` for C8) |
+| `run-qvga-font.sh` | the default font of a QVGA output, in the fake compositor |
+| `run-stripes.sh` | the stripes of the panel: the rule against `tests/stripes.tsv`, and havoc in the fake compositor through turns and a second output (`stripes.py`) |
 
 Environment:
 
@@ -211,6 +213,8 @@ Environment:
   tests are skipped.
 - `HAVOC_GFX_DEBUG`: havoc prints the numbers of pictures and placements
   after each change.
+- `HAVOC_STRIPES_DEBUG`: havoc prints how the colour stripes of the panel
+  run through what it draws, each time that changes.
 - `HAVOC_FULL_REDRAW`: havoc redraws every cell; the window tests compare
   against it.
 

@@ -30,6 +30,7 @@
 #include "text-input-unstable-v3.h"
 #include "emoji.h"
 #include "pixfont.h"
+#include "subpixel.h"
 #include "c8.h"
 #include "graphics.h"
 #ifdef HAVE_PICOWL_PALETTE
@@ -47,6 +48,7 @@ void font_scale(int, int *, int *);
 /* Outputs whose long edge is at most this many pixels get the small bitmap
  * font by default. */
 #define QVGA_LONG_EDGE 320
+#define MAX_OUTPUTS 8
 void font_deinit(void);
 unsigned char *get_glyph(uint32_t, uint32_t, int);
 
@@ -124,6 +126,20 @@ static struct {
 	struct wl_registry *registry;
 	/* current modes of the outputs seen: some, and any larger than QVGA */
 	bool out_seen, out_large;
+	struct output {
+		struct wl_output *o;
+		uint32_t name;
+		/* wl_output.geometry as last sent, and the stripes that and
+		 * the transform give; stripes changes only at done */
+		int subpixel, transform, stripes;
+		/* the window is on this output */
+		bool entered;
+	} out[MAX_OUTPUTS];
+	/* how the colour stripes of the panel run through the picture drawn,
+	 * a PW_SUBPIXEL_ value; nothing is drawn differently for it yet.
+	 * PW_SUBPIXEL_UNKNOWN until it is first worked out. */
+	int stripes;
+	bool stripes_debug;
 	struct wl_compositor *cp;
 	struct wl_shm *shm;
 	bool shm_argb;
@@ -2792,11 +2808,86 @@ static const struct picowl_surface_palette_v1_listener pal_listener = {
 };
 #endif
 
+/* The stripes of the outputs the window is on, none when they differ. Before
+ * the compositor has said which those are, a single output is the one. */
+static void stripes_sync(void)
+{
+	int i, n = 0, stripes = PW_SUBPIXEL_UNKNOWN;
+
+	for (i = 0; i < MAX_OUTPUTS; i++)
+		n += term.out[i].o != NULL;
+	for (i = 0; i < MAX_OUTPUTS; i++) {
+		const struct output *out = &term.out[i];
+
+		if (!out->o || (!out->entered && n > 1))
+			continue;
+		if (stripes != PW_SUBPIXEL_UNKNOWN && stripes != out->stripes)
+			stripes = PW_SUBPIXEL_NONE;
+		else
+			stripes = out->stripes;
+	}
+	if (stripes == PW_SUBPIXEL_UNKNOWN)
+		stripes = PW_SUBPIXEL_NONE;
+	if (stripes == term.stripes)
+		return;
+	term.stripes = stripes;
+	if (term.stripes_debug)
+		fprintf(stderr, "havoc: stripes %s\n",
+			pw_subpixel_name(stripes));
+}
+
+static void output_apply(struct output *out)
+{
+	int stripes = pw_subpixel_in_client_frame(out->subpixel,
+						  out->transform);
+
+	out->stripes = stripes == PW_SUBPIXEL_UNKNOWN ? PW_SUBPIXEL_NONE
+						      : stripes;
+	stripes_sync();
+}
+
+static void output_entered(struct wl_output *o, bool entered)
+{
+	int i;
+
+	for (i = 0; i < MAX_OUTPUTS; i++)
+		if (term.out[i].o == o)
+			term.out[i].entered = entered;
+	stripes_sync();
+}
+
+static void surface_enter(void *data, struct wl_surface *s,
+			  struct wl_output *o)
+{
+	output_entered(o, true);
+}
+
+static void surface_leave(void *data, struct wl_surface *s,
+			  struct wl_output *o)
+{
+	output_entered(o, false);
+}
+
+/* wl_compositor is bound at version 4: there are no other events */
+static const struct wl_surface_listener wl_surf_listener = {
+	.enter = surface_enter,
+	.leave = surface_leave,
+};
+
 static void output_geometry(void *data, struct wl_output *o, int32_t x,
 			    int32_t y, int32_t pw, int32_t ph, int32_t subpixel,
 			    const char *make, const char *model,
 			    int32_t transform)
 {
+	struct output *out = data;
+
+	if (!out)
+		return;
+	out->subpixel = subpixel;
+	out->transform = transform;
+	/* version 1 has no done */
+	if (wl_output_get_version(o) < WL_OUTPUT_DONE_SINCE_VERSION)
+		output_apply(out);
 }
 
 /* The pixel count is what a compositor always reports; the millimetres are
@@ -2814,6 +2905,8 @@ static void output_mode(void *data, struct wl_output *o, uint32_t flags,
 
 static void output_done(void *data, struct wl_output *o)
 {
+	if (data)
+		output_apply(data);
 }
 
 static void output_scale(void *data, struct wl_output *o, int32_t factor)
@@ -2833,8 +2926,17 @@ static void registry_get(void *data, struct wl_registry *r, uint32_t id,
 	if (strcmp(i, "wl_output") == 0) {
 		struct wl_output *o = wl_registry_bind(r, id,
 			&wl_output_interface, version < 2 ? version : 2);
+		struct output *out = NULL;
+		int n;
 
-		wl_output_add_listener(o, &output_listener, NULL);
+		for (n = 0; n < MAX_OUTPUTS && !out; n++)
+			if (!term.out[n].o)
+				out = &term.out[n];
+		/* past MAX_OUTPUTS only the mode is looked at */
+		if (out)
+			*out = (struct output){ .o = o, .name = id,
+				.stripes = PW_SUBPIXEL_NONE };
+		wl_output_add_listener(o, &output_listener, out);
 	} else if (strcmp(i, "wl_compositor") == 0) {
 		term.cp = wl_registry_bind(r, id, &wl_compositor_interface, 4);
 	} else if (strcmp(i, "wl_shm") == 0) {
@@ -2910,6 +3012,14 @@ static void setup_deco(void)
 
 static void registry_loose(void *data, struct wl_registry *r, uint32_t name)
 {
+	int i;
+
+	for (i = 0; i < MAX_OUTPUTS; i++)
+		if (term.out[i].o && term.out[i].name == name) {
+			wl_output_destroy(term.out[i].o);
+			term.out[i] = (struct output){ 0 };
+			stripes_sync();
+		}
 }
 
 static const struct wl_registry_listener reg_listener = {
@@ -3359,6 +3469,7 @@ retry:
 	/* for tests: paint everything into a cleared buffer and damage it all
 	 * on every redraw, which is what the incremental result must equal */
 	term.full_redraw = getenv("HAVOC_FULL_REDRAW") != NULL;
+	term.stripes_debug = getenv("HAVOC_STRIPES_DEBUG") != NULL;
 	setup_pty(argv);
 
 #define fail(e, s) { fprintf(stderr, s "\n"); goto e; }
@@ -3413,6 +3524,7 @@ retry:
 	term.surf = wl_compositor_create_surface(term.cp);
 	if (term.surf == NULL)
 		fail(esurf, "could not create surface");
+	wl_surface_add_listener(term.surf, &wl_surf_listener, NULL);
 #ifdef HAVE_PICOWL_PALETTE
 	/* the compositor says through it whether the window is alone on a C8
 	 * output, which decides the format of the buffers */
