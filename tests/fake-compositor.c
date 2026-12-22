@@ -847,6 +847,7 @@ static int out_w, out_h;
  * commands name them 0 and 1 */
 static int out_n = 1;
 static struct wl_resource *out_res[2];
+static struct wl_global *out_global[2];
 
 static void output_bind(struct wl_client *c, void *d, uint32_t v, uint32_t id)
 {
@@ -889,6 +890,7 @@ static void fsm_bind(struct wl_client *c, void *d, uint32_t v, uint32_t id)
  *   geometry N SUBPIXEL TRANSFORM  wl_output.geometry of output N, no done
  *   done N                     wl_output.done of output N
  *   enter N, leave N           wl_surface.enter or leave with output N
+ *   unplug N                   the global of output N goes, with no leave
  *   stats                      totals, the checks' counters and the opaque region
  *   quit
  */
@@ -1018,6 +1020,14 @@ static void driver_line(char *l)
 		} else {
 			wl_surface_send_leave(C.surface, out_res[n]);
 		}
+		reply("OK");
+	} else if (!strcmp(l, "unplug")) {
+		int n = atoi(arg);
+
+		if (n < 0 || n > 1 || !out_global[n])
+			fail("no output %d", n);
+		else
+			wl_global_remove(out_global[n]);
 		reply("OK");
 	} else if (!strcmp(l, "wait")) {
 		D.wait_pending = true;
@@ -1356,8 +1366,10 @@ int main(int argc, char *argv[])
 	}
 #endif
 	for (int n = 0; out_w && n < out_n; n++)
-		wl_global_create(C.display, &wl_output_interface, 2,
-				 (void *)(intptr_t)n, output_bind);
+		out_global[n] = wl_global_create(C.display,
+						 &wl_output_interface, 2,
+						 (void *)(intptr_t)n,
+						 output_bind);
 	wl_global_create(C.display, &wl_compositor_interface, 4, NULL,
 			 comp_bind);
 	wl_global_create(C.display, &xdg_wm_base_interface, 1, NULL, wm_bind);

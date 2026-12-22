@@ -135,6 +135,9 @@ static struct {
 		/* the window is on this output */
 		bool entered;
 	} out[MAX_OUTPUTS];
+	/* the output the window was on last: its stripes stay while the
+	 * window is covered or the display is off */
+	struct output *last_out;
 	/* how the colour stripes of the panel run through the picture drawn,
 	 * a PW_SUBPIXEL_ value; nothing is drawn differently for it yet.
 	 * PW_SUBPIXEL_UNKNOWN until it is first worked out. */
@@ -2808,24 +2811,36 @@ static const struct picowl_surface_palette_v1_listener pal_listener = {
 };
 #endif
 
-/* The stripes of the outputs the window is on, none when they differ. Before
- * the compositor has said which those are, a single output is the one. */
+/* The stripes of the outputs the window is on, none when they differ. On no
+ * output it keeps those of the one it was on last; before the compositor has
+ * said which that is, a single output is the one. */
 static void stripes_sync(void)
 {
 	int i, n = 0, stripes = PW_SUBPIXEL_UNKNOWN;
+	struct output *on = NULL, *only = NULL;
 
-	for (i = 0; i < MAX_OUTPUTS; i++)
-		n += term.out[i].o != NULL;
 	for (i = 0; i < MAX_OUTPUTS; i++) {
-		const struct output *out = &term.out[i];
+		struct output *out = &term.out[i];
 
-		if (!out->o || (!out->entered && n > 1))
+		if (!out->o)
 			continue;
+		n++;
+		only = out;
+		if (!out->entered)
+			continue;
+		if (!on || out == term.last_out)
+			on = out;
 		if (stripes != PW_SUBPIXEL_UNKNOWN && stripes != out->stripes)
 			stripes = PW_SUBPIXEL_NONE;
 		else
 			stripes = out->stripes;
 	}
+	if (on)
+		term.last_out = on;
+	else if (term.last_out)
+		stripes = term.last_out->stripes;
+	else if (n == 1)
+		stripes = only->stripes;
 	if (stripes == PW_SUBPIXEL_UNKNOWN)
 		stripes = PW_SUBPIXEL_NONE;
 	if (stripes == term.stripes)
@@ -2851,8 +2866,11 @@ static void output_entered(struct wl_output *o, bool entered)
 	int i;
 
 	for (i = 0; i < MAX_OUTPUTS; i++)
-		if (term.out[i].o == o)
+		if (term.out[i].o && term.out[i].o == o) {
 			term.out[i].entered = entered;
+			if (entered)
+				term.last_out = &term.out[i];
+		}
 	stripes_sync();
 }
 
@@ -3018,6 +3036,8 @@ static void registry_loose(void *data, struct wl_registry *r, uint32_t name)
 		if (term.out[i].o && term.out[i].name == name) {
 			wl_output_destroy(term.out[i].o);
 			term.out[i] = (struct output){ 0 };
+			if (term.last_out == &term.out[i])
+				term.last_out = NULL;
 			stripes_sync();
 		}
 }
